@@ -96,20 +96,30 @@ int readFound(U32 hash) {
     return count<0?-1:count;
 }
 int readInventoryCount(U32 item) {
+    static bool diagnosed=false;
     if(!playerPedNative||!inventoryFromPedNative||!inventoryCountNative||!item)return -1;
     api->init(playerPedNative);
     const U64* ped=api->call();
-    if(!ped||!(ped[0]|ped[1]))return -1;
+    if(!ped||!(ped[0]|ped[1])){
+        if(!diagnosed&&api->log){api->log("Collectors Map: inventory diagnostic: player ped unavailable");diagnosed=true;}
+        return -1;
+    }
     api->init(inventoryFromPedNative);
     api->push(ped[0]);
     api->push(ped[1]);
     const U64* inventory=api->call();
-    if(!inventory)return -1;
+    if(!inventory){
+        if(!diagnosed&&api->log){api->log("Collectors Map: inventory diagnostic: inventory native returned no result");diagnosed=true;}
+        return -1;
+    }
     I32 id;
     std::memcpy(&id,inventory,sizeof(id));
     // Inventory IDs are tagged handles (e.g. 0xC0000002), so valid IDs
     // appear negative when interpreted as int32. Only 0 and -1 mean absent.
-    if(id==0||id==-1)return -1;
+    if(id==0||id==-1){
+        if(!diagnosed&&api->log){char msg[160];std::snprintf(msg,sizeof(msg),"Collectors Map: inventory diagnostic: ped=%016llX/%016llX inventory=%d item=%08X",static_cast<unsigned long long>(ped[0]),static_cast<unsigned long long>(ped[1]),id,item);api->log(msg);diagnosed=true;}
+        return -1;
+    }
     api->init(inventoryCountNative);
     api->push(static_cast<U32>(id));
     api->push(item);
@@ -118,6 +128,7 @@ int readInventoryCount(U32 item) {
     if(!result)return -1;
     I32 count;
     std::memcpy(&count,result,sizeof(count));
+    if(!diagnosed&&api->log){char msg[160];std::snprintf(msg,sizeof(msg),"Collectors Map: inventory diagnostic: inventory=%d item=%08X raw=%016llX count=%d",id,item,static_cast<unsigned long long>(result[0]),count);api->log(msg);diagnosed=true;}
     return count<0?-1:count;
 }
 // ScriptHook owns the native result buffer. Copy each result before

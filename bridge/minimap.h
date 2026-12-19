@@ -18,7 +18,9 @@ struct Minimap {
         auto& dst=layer.now;
         dst.clear();
         const int d=std::max(6,Strip::scale(18,h));
-        const int cx=layer.width/2,cy=layer.height*2/3;
+        // The native player arrow sits well below the geometric center of
+        // the radar panel (about 5/6 down this taller backing surface).
+        const int cx=layer.width/2,cy=layer.height*5/6;
         const float angle=yaw;
         const float c=std::cos(angle)*cx/halfSpan,s=std::sin(angle)*cx/halfSpan;
         for(unsigned i=0;i<count;++i){
@@ -28,7 +30,19 @@ struct Minimap {
             if(!(dx*dx+dy*dy<=halfSpan*halfSpan))continue;
             // Heading zero faces north. Positive yaw turns towards west.
             int u=int(std::round(c*dx+s*dy)),v=int(std::round(s*dx-c*dy));
-            if(u*u+v*v<d*d)continue; // leave the player arrow readable
+            // Never drop a pin as it reaches the player: that made a nearby
+            // pickup disappear before the player could reach it. Keep the
+            // final few pixels legible while preserving its on-site meaning;
+            // at exactly the same coordinate, nudge it only slightly north.
+            const float distance=std::hypot(float(u),float(v));
+            const float nearRadius=float(std::max(3,d/3));
+            if(distance<nearRadius){
+                if(distance<0.5f){u=0;v=-int(nearRadius);}
+                else{
+                    u=int(std::round(float(u)*nearRadius/distance));
+                    v=int(std::round(float(v)*nearRadius/distance));
+                }
+            }
             int px=cx+u,py=cy+v;
             if(px<d||py<d||px>=layer.width-d||py>=layer.height-d)continue;
             if(std::any_of(dst.begin(),dst.end(),[&](const Stamp& a){
@@ -77,12 +91,12 @@ struct Minimap {
 };
 
 // Off-screen, no native dispatcher required. Exercise north, west, east,
-// rear clipping, the central player exclusion and duplicate suppression.
+// rear clipping, close-range pin retention and duplicate suppression.
 extern "C" int collectors_minimap_test(){
     Minimap m;
     for(int h:{720,1080,2160}){
         if(!m.layer.allocate(Strip::scale(300,h),Strip::scale(203,h)))return -1;
-        const int cx=m.layer.width/2,cy=m.layer.height*2/3;
+        const int cx=m.layer.width/2,cy=m.layer.height*5/6;
         m.pins[0]={100,250,{},0,7,1};
         m.pins[1]={101,250,{},0,8,0};
         m.pins[2]={100,200,{},0,9,0};
@@ -92,6 +106,11 @@ extern "C" int collectors_minimap_test(){
         auto& stamps=m.layer.now;
         if(stamps.size()!=1||stamps[0].id!=7||stamps[0].status!=1||
            stamps[0].x!=cx||stamps[0].y!=cy-cx/2)return -2;
+        m.pins[0]={100,200,{},0,9,0};
+        m.layout(1,h,100,200,0);
+        if(stamps.size()!=1||stamps[0].id!=9||stamps[0].x!=cx||
+           stamps[0].y!=cy-std::max(3,std::max(6,Strip::scale(18,h))/3))return -5;
+        m.pins[0]={100,250,{},0,7,1};
         m.layout(1,h,100,200,90);
         if(stamps.size()!=1||stamps[0].x!=cx+cx/2||stamps[0].y!=cy)return -3;
         m.layout(1,h,100,200,-90);

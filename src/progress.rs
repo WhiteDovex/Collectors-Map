@@ -133,6 +133,18 @@ extern "C" fn collectors_progress_tick(read_found: Option<extern "C" fn(u32) -> 
                 let ready = snapshot().iter().filter(|&&v| v != UNKNOWN).count();
                 crate::log!("Collectors Map: first progress sweep returned {ready} valid counts");
             });
+            let data = snapshot();
+            let book_rows: Vec<_> = include_str!("../data/expanded.tsv")
+                .lines()
+                .enumerate()
+                .filter_map(|(i, row)| row.starts_with("Exploration\tBook Swap\t").then_some(i))
+                .collect();
+            let found = book_rows.iter().filter(|&&i| data.get(i) == Some(&1)).count();
+            static BOOK_SWAP_LAST: std::sync::atomic::AtomicUsize =
+                std::sync::atomic::AtomicUsize::new(usize::MAX);
+            if BOOK_SWAP_LAST.swap(found, Ordering::Relaxed) != found {
+                crate::log!("Collectors Map: Book Swap progress {found}/{}", book_rows.len());
+            }
         }
     });
 }
