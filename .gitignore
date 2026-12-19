@@ -1,0 +1,19 @@
+# Build outputs and temporary local artifacts
+/target/
+/tmp*/
+*.log
+*.dmp
+*.pdb
+*.exe
+*.dll
+*.asi
+
+# Locally recovered or third-party catalog/media data is not redistributed.
+/data/*
+!/data/README.md
+
+# Installer is specific to the original developer's local game install.
+/tools/install.ps1
+*.obj
+*.exp
+*.lib
